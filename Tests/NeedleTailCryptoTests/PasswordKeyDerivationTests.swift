@@ -51,3 +51,15 @@ struct PasswordKeyDerivationTests {
             == crypto.derivePasswordSymmetricKeyPortable(password: password, salt: salt, iterations: 210_000))
     }
 }
+
+extension PasswordKeyDerivationTests {
+    @Test("The library's derivation is the faster one at the app's work factor")
+    func fasterThanWrittenOut() {
+        let crypto = NeedleTailCrypto(), clock = ContinuousClock()
+        let password = Data("correct horse".utf8), salt = Data(repeating: 3, count: 32)
+        let library = clock.measure { _ = crypto.derivePasswordSymmetricKey(password: password, salt: salt, iterations: 210_000) }
+        let writtenOut = clock.measure { _ = crypto.derivePasswordSymmetricKeyPortable(password: password, salt: salt, iterations: 210_000) }
+        print("PBKDF2 library \(library) written out \(writtenOut)")
+        #expect(library < writtenOut)
+    }
+}

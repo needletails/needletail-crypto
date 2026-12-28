@@ -10,9 +10,7 @@
 
 import Crypto
 import Foundation
-#if canImport(CommonCrypto)
-import CommonCrypto
-#endif
+import CryptoExtras
 
 extension NeedleTailCrypto {
     /// PBKDF2-HMAC-SHA512 with a 32-byte output.
@@ -28,39 +26,21 @@ extension NeedleTailCrypto {
         iterations: Int
     ) -> SymmetricKey {
         precondition(iterations >= 1, "PBKDF2 requires at least one iteration")
-        #if canImport(CommonCrypto)
-        // The system's PBKDF2 gives the same bytes about eight times faster.
-        if let iterationCount = UInt32(exactly: iterations),
-           let derived = Self.systemPBKDF2(password: password, salt: salt, iterations: iterationCount) {
-            return SymmetricKey(data: derived)
+        // swift-crypto's PBKDF2: CommonCrypto on Apple, BoringSSL on Linux and Android.
+        // The same bytes as the loop below, several times faster.
+        if let key = try? KDF.Insecure.PBKDF2.deriveKey(
+            from: password,
+            salt: salt,
+            using: .sha512,
+            outputByteCount: 32,
+            unsafeUncheckedRounds: iterations) {
+            return key
         }
-        #endif
         return derivePasswordSymmetricKeyPortable(password: password, salt: salt, iterations: iterations)
     }
 
-    #if canImport(CommonCrypto)
-    private static func systemPBKDF2(password: Data, salt: Data, iterations: UInt32) -> Data? {
-        guard !password.isEmpty else { return nil }
-        var derived = [UInt8](repeating: 0, count: 32)
-        let passwordBytes = [UInt8](password)
-        let saltBytes = [UInt8](salt)
-        let status = passwordBytes.withUnsafeBufferPointer { passwordPointer in
-            passwordPointer.withMemoryRebound(to: CChar.self) { characters in
-                CCKeyDerivationPBKDF(
-                    CCPBKDFAlgorithm(kCCPBKDF2),
-                    characters.baseAddress, characters.count,
-                    saltBytes, saltBytes.count,
-                    CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA512),
-                    iterations,
-                    &derived, derived.count)
-            }
-        }
-        return status == kCCSuccess ? Data(derived) : nil
-    }
-    #endif
-
-    /// The same derivation in portable code: used where the system has no
-    /// PBKDF2, and as the reference the fast path is tested against.
+    /// The same derivation written out: used if the library refuses the input, and
+    /// as the reference the library's result is tested against.
     func derivePasswordSymmetricKeyPortable(
         password: Data,
         salt: Data,
