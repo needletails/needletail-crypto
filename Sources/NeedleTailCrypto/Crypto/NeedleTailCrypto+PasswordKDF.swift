@@ -10,6 +10,7 @@
 
 import Crypto
 import Foundation
+import CryptoExtras
 
 extension NeedleTailCrypto {
     /// PBKDF2-HMAC-SHA512 with a 32-byte output.
@@ -25,6 +26,26 @@ extension NeedleTailCrypto {
         iterations: Int
     ) -> SymmetricKey {
         precondition(iterations >= 1, "PBKDF2 requires at least one iteration")
+        // swift-crypto's PBKDF2: CommonCrypto on Apple, BoringSSL on Linux and Android.
+        // The same bytes as the loop below, several times faster.
+        if let key = try? KDF.Insecure.PBKDF2.deriveKey(
+            from: password,
+            salt: salt,
+            using: .sha512,
+            outputByteCount: 32,
+            unsafeUncheckedRounds: iterations) {
+            return key
+        }
+        return derivePasswordSymmetricKeyPortable(password: password, salt: salt, iterations: iterations)
+    }
+
+    /// The same derivation written out: used if the library refuses the input, and
+    /// as the reference the library's result is tested against.
+    func derivePasswordSymmetricKeyPortable(
+        password: Data,
+        salt: Data,
+        iterations: Int
+    ) -> SymmetricKey {
         let key = SymmetricKey(data: password)
         // dkLen == hLen for SHA-512 → exactly one block, INT(1) big-endian.
         var block = salt

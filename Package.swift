@@ -25,6 +25,7 @@ let package = Package(
             name: "NeedleTailCrypto",
             dependencies: [
                 .product(name: "Crypto", package: "swift-crypto"),
+                .product(name: "CryptoExtras", package: "swift-crypto"),
             ],
         ),
         .testTarget(
